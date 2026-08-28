@@ -1,0 +1,20 @@
+# The Shopware dev server, supervised by zpinit (mode 3 — the image has no CMD).
+#
+# Runs after entrypoint.d/ (install, DB, assets). `server:start` runs in the
+# foreground, so zpinit supervises it. A crash keeps zpinit PID 1 and the
+# CONTAINER UP, so `zdev exec` works and `zpctl restart app` recovers it.
+#
+# NOTE: service TOML has no variable interpolation, so the port is hard-coded and
+# must match `variables.PORT` / `routing.port` in config.yaml (80).
+command = ["symfony", "server:start", "--no-tls", "--port=80", "--allow-all-ip"]
+cwd = "/app"
+restart = "always"
+
+# on_boot_failure = "continue": pairs with entrypoint_on_failure in
+# zpinit.toml. Without it, a dev server that cannot START on a COLD boot
+# (a failed composer install left vendor/ incomplete, a fatal in config)
+# fails zpinit's initial boot after boot_timeout, and the default "fail"
+# exits the container: a brick, in exactly the situation supervise mode
+# exists to survive. With "continue" PID 1 stays up, the failure shows in
+# `zpctl status`, and `zdev exec` + `zpctl restart app` recover it.
+on_boot_failure = "continue"

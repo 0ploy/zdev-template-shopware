@@ -7,9 +7,11 @@ info: |
 
   Shopware 6 e-commerce application.
 
-  Run `zdev setup` to scaffold and install the project.
+  `zdev create` scaffolds the project; `zdev start` installs deps, initializes
+  the database, generates demo data, builds assets, and runs it (first boot
+  takes several minutes).
 
-  Default admin login after setup:
+  Default admin login:
     Username: admin
     Password: shopware
 
@@ -33,25 +35,13 @@ shared:
 
 services:
   app:
-    image: ghcr.io/scalecommerce/docker-php-cli:8.4.20
-    command: >-
-      sh -c "
-      if [ ! -f .setup-complete ]; then
-        echo 'Waiting for setup... Run: zdev setup';
-        while [ ! -f .setup-complete ]; do sleep 2; done;
-      fi;
-      if ! command -v symfony > /dev/null 2>&1; then
-        wget -q https://get.symfony.com/cli/installer -O - | bash > /dev/null 2>&1;
-        cp \$HOME/.symfony5/bin/symfony /usr/local/bin/symfony;
-      fi;
-      if ! command -v shopware-cli > /dev/null 2>&1; then
-        ARCH=\$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/');
-        wget -qO /tmp/sw.tar.gz https://github.com/shopware/shopware-cli/releases/latest/download/shopware-cli_linux_\$ARCH.tar.gz > /dev/null 2>&1;
-        tar -xzf /tmp/sw.tar.gz -C /usr/local/bin shopware-cli && rm /tmp/sw.tar.gz;
-      fi;
-      composer install --no-interaction;
-      ( while true; do php bin/console messenger:consume async low_priority -vv --time-limit=120 --memory-limit=512M --no-interaction 2>&1 | awk '/(Consuming messages|Received message|handled successfully|Stopping worker|Worker stopped)/ { print; fflush(); }' >> /tmp/worker.log; sleep 1; done ) &
-      exec symfony server:start --no-tls --port=${PORT} --allow-all-ip"
+    # scalecommerce PHP 8.4 + zpinit (supervise mode). On boot zpinit runs
+    # .zdev/zpinit/entrypoint.d/ (composer install, guarded DB install + demodata,
+    # guarded asset build) then supervises TWO services: the dev server
+    # (services/10_app.toml) and the Messenger worker (services/20_worker.toml,
+    # replacing the old background `while true` loop). The project is scaffolded
+    # once at `zdev create` time by .zdev/scaffold.sh. See .zdev/Dockerfile.
+    dockerfile: .zdev/Dockerfile
     working_dir: /app
     volumes:
       - ${PROJECTPATH}:/app
@@ -84,7 +74,6 @@ mutagen:
     - vendor
     - node_modules
     - .zdev
-    - .setup-complete
     - var
     - public/bundles
     - public/theme

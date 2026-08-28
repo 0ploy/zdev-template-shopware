@@ -1,0 +1,12 @@
+# zpinit globals.
+#
+# entrypoint_on_failure = "continue": a failed boot step (composer install,
+# system:install, asset build) logs and the container still comes up in supervise
+# mode, so it's recoverable via `zdev exec` rather than a brick.
+entrypoint_on_failure = "continue"
+
+# entrypoint_script_timeout: the cold-boot steps are heavy (composer install,
+# system:install + framework:demodata + dal:refresh:index, then a full
+# shopware-cli asset build). Give each script generous headroom; warm restarts
+# are fast (everything is guarded / already present).
+entrypoint_script_timeout = "20m"

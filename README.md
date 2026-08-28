@@ -5,30 +5,33 @@ A starter template for [zdev](https://github.com/0ploy/zdev) that scaffolds a Sh
 ## What's included
 
 - PHP 8.4 via ScaleCommerce's prebuilt [`docker-php-cli`](https://github.com/ScaleCommerce/docker-php-cli) image (`ghcr.io/scalecommerce/docker-php-cli:8.4.20`), which ships with every extension Shopware requires (`intl`, `pdo_mysql`, `gd`, `bcmath`, `opcache`, `exif`, `zip`, plus `apcu`, `redis`, `memcached`, etc.), Composer, Node.js, npm, and pnpm already baked in — no runtime extension install
+- [zpinit](https://github.com/0ploy/zpinit) as PID 1 in supervise mode, running **two** supervised services: the Symfony CLI dev server and the Messenger worker. A crash of either keeps the container up and recoverable (`zdev exec` still works)
+- The Symfony CLI and `shopware-cli` **baked into `.zdev/Dockerfile`** — no runtime downloads. Baking `shopware-cli` in particular avoids fetching it from GitHub's latest-release endpoint on every boot (which risks GitHub API rate limits)
 - MariaDB 11.4 LTS database (Shopware's recommended database — the Shopware team tests against MariaDB, and 11.4 is comfortably above the minimum 10.11 required by 6.7)
-- Symfony CLI dev server (installed during setup)
-- [`shopware/production`](https://github.com/shopware/production) scaffolded via `composer create-project shopware/production` (the official Shopware 6 project skeleton)
-- Database schema, basic sales channel, and default admin user installed via `bin/console system:install --create-database --basic-setup`
-- [`shopware-cli`](https://github.com/shopware/shopware-cli) preinstalled at `/usr/local/bin/shopware-cli` — used for asset builds (`project ci`) and available inside the container for extension management, admin-api calls, DB dumps, and CI-style builds. Reinstalled automatically on container recreate.
-- [`shopware/dev-tools`](https://packagist.org/packages/shopware/dev-tools) added as a dev dependency (required for `bin/console framework:demodata`)
-- Demo data pre-generated: 30 products across 10 categories with 8 manufacturers, 15 customers, 15 orders, and 30 media files — so the storefront looks populated out of the box
-- Administration **First Run Wizard skipped** via `bin/console system:config:set core.frw.completedAt` — log in to `/admin` and go straight to the dashboard, no first-run assistant
-- Full asset build (admin + storefront + theme + bundle assets) run once via `shopware-cli project ci` — a single command that wraps `bin/build-administration.sh`, `bin/build-storefront.sh`, `theme:compile`, and `assets:install`
+- [`shopware/production`](https://github.com/shopware/production) scaffolded once at create time via `composer create-project shopware/production` (the official Shopware 6 project skeleton)
+- Database schema, basic sales channel, and default admin user installed via `bin/console system:install --create-database --basic-setup` on first boot (guarded by a marker, so it runs once per fresh database and never wipes an initialized one)
+- [`shopware/dev-tools`](https://packagist.org/packages/shopware/dev-tools) added as a dev dependency at create time (required for `bin/console framework:demodata`)
+- Demo data pre-generated on first boot (best-effort) so the storefront looks populated out of the box
+- Administration **First Run Wizard skipped** via `bin/console system:config:set core.frw.completedAt` — log in to `/admin` and go straight to the dashboard
+- Full asset build (admin + storefront + theme + bundle assets) run once on first boot via `shopware-cli project ci` — a single command that wraps the admin/storefront JS builds, `theme:compile`, and `assets:install`
 - HTTPS via zdev's shared Traefik router, with **`SYMFONY_TRUSTED_PROXIES=private_ranges`** so Symfony generates `https://` URLs behind the reverse proxy (without this, the admin login bounces and mixed-content errors appear in the browser console)
-- Permanent **Symfony Messenger worker** running inside the app container — consumes the `async` and `low_priority` transports so emails, indexer updates, flow actions, and scheduled tasks process without anyone having to keep the admin tab open. Restarts every 120s (`--time-limit`) and on memory pressure (`--memory-limit=512M`). Lives in the same container as the dev server so it shares the existing `vendor/`, with no parallel Mutagen session or composer install. Inspect via `zdev worker` (see below)
+- Permanent **Symfony Messenger worker** as a zpinit-supervised service in the app container — consumes the `async` and `low_priority` transports so emails, indexer updates, flow actions, and scheduled tasks process without anyone having to keep the admin tab open. zpinit respawns it every 120s (`--time-limit`, to pick up code changes) and on memory pressure (`--memory-limit=512M`). Same container as the dev server, so no parallel Mutagen session or composer install. Its log goes to `/tmp/worker.log`; inspect via `zdev worker` (see below)
 - Mailpit integration (`MAILER_DSN=smtp://mail:1025`) — all outgoing mail is caught
 - OpenSearch disabled by default (`SHOPWARE_ES_ENABLED=0`) — Shopware falls back to SQL-based search, which is plenty for dev
-- Mutagen file sync (macOS) with `vendor/`, `var/`, `node_modules/`, `public/bundles/`, `public/theme/`, `public/media/`, `public/thumbnail/`, `.zdev/`, and `.setup-complete` kept inside the container for speed
+- Mutagen file sync (macOS) with `vendor/`, `var/`, `node_modules/`, `public/bundles/`, `public/theme/`, `public/media/`, `public/thumbnail/`, and `.zdev/` kept inside the container for speed
 
 ## Usage
 
 ```bash
 zdev create shopware my-shop
 cd my-shop
-zdev setup
+zdev start
 ```
 
-Setup takes several minutes (Composer pulls ~500 MB of dependencies and Shopware builds both the storefront and admin bundles). When it finishes, the shop is running at `https://my-shop.0ploy.dev`.
+`zdev create` scaffolds the project (a few minutes: `composer create-project` + `dev-tools`). The
+first `zdev start` builds the image, installs deps, initializes the database, generates demo data,
+and builds the admin + storefront assets — also several minutes. When it finishes, the shop is
+running at `https://my-shop.0ploy.dev`.
 
 ## Default credentials
 
@@ -37,20 +40,28 @@ Setup takes several minutes (Composer pulls ~500 MB of dependencies and Shopware
   - Username: `admin`
   - Password: `shopware`
 
-## What `zdev setup` does
+## How it works
 
-1. Starts the Docker containers (app + MariaDB) — PHP, extensions, Composer, Node, npm, and pnpm all come from the `ghcr.io/scalecommerce/docker-php-cli:8.4.20` image
-2. Installs the Symfony CLI and `shopware-cli`
-3. Scaffolds Shopware via `composer create-project shopware/production /tmp/app` and copies it into `/app` (Composer needs an empty target directory, so we stage in `/tmp`; PHP's `vendor/` uses relative paths, so copying back is safe)
-4. Adds `shopware/dev-tools` as a dev dependency (gates `framework:demodata` — Shopware refuses to run demo generation without it)
-5. Waits for MariaDB to accept connections
-6. Runs `php bin/console system:install --create-database --basic-setup --force --no-interaction` — creates the database, imports the schema, loads the basic dataset, creates the default admin user, and registers a default storefront sales channel pointed at `APP_URL`
-7. Runs `shopware-cli project ci --with-dev-dependencies` — one command that builds admin + storefront JS/CSS, compiles the theme, and copies bundle assets into `public/`
-8. Runs `APP_ENV=prod php bin/console framework:demodata --products=30 --categories=10 ...` — generates demo products, categories, manufacturers, customers, orders, and media (Shopware's demo-data generator enforces `APP_ENV=prod` as a safety check, hence the env override)
-9. Runs `php bin/console system:config:set core.frw.completedAt "<now>"` — marks the First Run Wizard as completed so admin login goes straight to the dashboard
-10. Clears the cache and marks setup complete — the Symfony dev server **and the messenger worker** start automatically
+**At create time**, `zdev create` runs [.zdev/scaffold.sh](.zdev/scaffold.sh) once, in a throwaway
+container (no DB service): it scaffolds Shopware via `composer create-project shopware/production`,
+adds `shopware/dev-tools`, and copies the source into your project (not `vendor/`, which installs at
+boot). After it succeeds, zdev renames the hook to `.zdev/scaffold.sh.disabled`.
 
-Full script: [.zdev/commands/setup.just](.zdev/commands/setup.just).
+**On every boot**, zpinit runs the steps in [.zdev/zpinit/entrypoint.d/](.zdev/zpinit/entrypoint.d/)
+and then supervises the dev server + worker:
+
+1. `10-install.sh` — `composer install` (a no-op once `vendor/` is populated).
+2. `20-database.sh` — waits for MariaDB, then **once** (guarded by a `var/` marker): `system:install
+   --create-database --basic-setup`, `framework:demodata` (best-effort), skips the First Run Wizard,
+   and `dal:refresh:index`. The guard is set right after `system:install` so a later hiccup can never
+   trigger a re-install that wipes data. It also means a teammate's first `zdev start` after cloning
+   Just Works — their fresh DB gets initialized.
+3. `30-assets.sh` — `shopware-cli project ci --with-dev-dependencies` **once** (guarded by a marker),
+   building the admin + storefront assets.
+
+Because both the server and worker are supervised, a crash keeps the container up: `zdev exec` still
+works, `zpctl status` shows service state, and `zpctl restart app` / `zpctl restart worker` recover
+them after a fix.
 
 ## Development
 
@@ -81,7 +92,7 @@ zdev worker drain                           # one-shot drain of the queue (usefu
 zdev worker logs                            # tail the worker's log (/tmp/worker.log inside the container)
 zdev worker failed                          # show messages stuck in the failure transport
 zdev worker retry                           # retry every failed message
-zdev worker restart                         # tell workers to exit; the container respawns them within ~1s
+zdev worker restart                         # restart the supervised worker (zpctl restart worker)
 ```
 
 ### Common commands
@@ -156,13 +167,10 @@ This shouldn't happen with this template — `SYMFONY_TRUSTED_PROXIES=private_ra
 
 ### Storefront 500s with "file does not exist" for `public/theme/...` or `public/bundles/...`
 
-Asset build hasn't run. Either `zdev setup` was skipped, or you ran `zdev down -v` which cleared the public build output. Rebuild manually:
+The boot step `30-assets.sh` rebuilds automatically when its marker is absent, so `zdev restart` should be enough after a `zdev down -v` cleared the volume. To rebuild manually at any time:
 
 ```bash
-zdev exec app bash bin/build-storefront.sh
-zdev exec app bash bin/build-administration.sh
-zdev console theme:compile
-zdev console assets:install
+zdev build   # = shopware-cli project ci --with-dev-dependencies
 ```
 
 ### "Apps and plugins currently incompatible with your Shopware version" warning

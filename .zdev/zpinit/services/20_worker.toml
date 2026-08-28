@@ -1,0 +1,25 @@
+# The Symfony Messenger worker, supervised by zpinit (mode 3).
+#
+# Replaces the old `( while true; do messenger:consume ...; done ) &` background
+# hack inside config.yaml's command:. As a supervised service with
+# restart = "always", zpinit respawns it whenever it exits — which it does every
+# --time-limit=120s (to pick up code changes) or on --memory-limit. Running it in
+# the SAME container as the app (rather than a separate zdev service) avoids a
+# duplicate Mutagen sync and a second composer install.
+#
+# Its log goes to /tmp/worker.log (see [log]) to keep `zdev logs -f app` — which
+# shows the dev server — uncluttered. `zdev worker logs` tails this file.
+command = ["php", "bin/console", "messenger:consume", "async", "low_priority", "--time-limit=120", "--memory-limit=512M", "--no-interaction"]
+cwd = "/app"
+restart = "always"
+
+# on_boot_failure = "continue": a worker that cannot start (DB not
+# reachable yet, a fatal in the consumer) must not take the container
+# down at boot. Especially here: the worker is secondary to the dev
+# server, so its failure should never cost you the shell you need to fix
+# it. Recover with `zdev worker restart` / `zpctl restart worker`.
+on_boot_failure = "continue"
+
+[log]
+stdout = "/tmp/worker.log"
+stderr = "/tmp/worker.log"

@@ -1,13 +1,15 @@
 # Inspect and manage the Symfony Messenger worker.
 #
-# The worker runs as a background process inside the `app` container — see
-# .zdev/config.yaml `command:`. Putting it inside `app` avoids the duplicate
-# Mutagen session and parallel `composer install` we'd get from a separate
-# `worker` service (zdev creates one volume + one sync per service).
+# The worker runs as a zpinit-supervised service inside the `app` container — see
+# .zdev/zpinit/services/20_worker.toml. Keeping it in `app` (rather than a separate
+# zdev service) avoids the duplicate Mutagen session and parallel `composer install`
+# a second service would bring.
 #
-# It consumes the `async` and `low_priority` transports, restarts every 120s
-# (--time-limit) and on memory pressure (--memory-limit=512M), and appends
-# stdout/stderr to /tmp/worker.log inside the container.
+# It consumes the `async` and `low_priority` transports; zpinit (restart = "always")
+# respawns it whenever it exits — every 120s (--time-limit, to pick up code changes)
+# or on memory pressure (--memory-limit=512M). Its stdout/stderr go to
+# /tmp/worker.log inside the container (so `zdev logs -f app` stays focused on the
+# dev server).
 #
 # These subcommands are utilities — the worker runs unattended otherwise.
 
@@ -21,7 +23,7 @@ default:
     @echo "  zdev worker logs      Tail the worker's log file (/tmp/worker.log in container)"
     @echo "  zdev worker failed    Show messages stuck in the failure transport"
     @echo "  zdev worker retry     Retry every message in the failure transport"
-    @echo "  zdev worker restart   Stop running workers — the container respawns them"
+    @echo "  zdev worker restart   Restart the supervised worker (zpctl restart worker)"
     @echo ""
     @echo "Note: zdev refresh-index runs indexers synchronously and does NOT use the"
     @echo "worker. To see the worker actually consume something, run an action that"
@@ -56,9 +58,8 @@ failed:
 retry:
     zdev exec app php bin/console messenger:failed:retry --force
 
-# Tell running workers to exit after their current message.
-# The container's restart loop respawns them within ~1s — this is how you
-# pick up code changes without restarting the whole container.
+# Restart the supervised worker service (picks up code changes). zpinit respawns
+# it immediately. `zdev exec app zpctl restart worker` is the direct equivalent.
 [no-exit-message]
 restart:
-    zdev exec app php bin/console messenger:stop-workers
+    zdev exec app zpctl restart worker
