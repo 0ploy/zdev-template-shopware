@@ -1,5 +1,5 @@
 #!/bin/sh
-# Boot step 2: initialize Shopware — ONCE, idempotently.
+# Boot step 2: initialize Shopware, ONCE, idempotently.
 #
 # `system:install` is destructive (--force recreates the schema), so it must run
 # exactly once per database. We guard it with a marker in var/ (in mutagen.ignore,
@@ -11,7 +11,7 @@
 # The marker is set right AFTER system:install (the destructive part) so a later
 # hiccup (demodata, indexing) can never cause a re-install that wipes data.
 # framework:demodata is best-effort: nice-to-have demo catalog, not worth failing
-# the boot over (you can re-run it with `zdev console framework:demodata`).
+# the boot over (you can re-run it with `zdev run console framework:demodata`).
 set -eu
 cd /app
 
@@ -29,7 +29,7 @@ else
   mkdir -p var && touch var/.zdev-installed
 
   echo "[20-database] generating demo data (best-effort)..."
-  APP_ENV=prod php bin/console framework:demodata --no-interaction || echo "[20-database] demodata failed (non-fatal); run 'zdev console framework:demodata' later"
+  APP_ENV=prod php bin/console framework:demodata --no-interaction || echo "[20-database] demodata failed (non-fatal); run 'zdev run console framework:demodata' later"
 
   echo "[20-database] marking First Run Wizard complete + refreshing indexes..."
   php bin/console system:config:set core.frw.completedAt "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)"

@@ -1,0 +1,6 @@
+# zdev run console cache:clear  ->  php bin/console cache:clear, in the app container
+description = "Shopware console (bin/console)"
+service = "app"
+run = '''
+php bin/console "$@"
+'''

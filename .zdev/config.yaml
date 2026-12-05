@@ -15,13 +15,14 @@ info: |
     Username: admin
     Password: shopware
 
-  Custom commands:
-    zdev build           Full asset rebuild (admin + storefront + theme)
-    zdev cache-clear     Clear the Shopware/Symfony cache
-    zdev refresh-index   Refresh DAL indexes
-    zdev console <cmd>   Run any bin/console command
-    zdev shopware-cli    Run shopware-cli inside the container
-    zdev worker          Inspect queue + worker (stats/drain/logs/failed/retry/restart)
+  Project commands (`zdev run` lists them):
+    zdev run build             Full asset rebuild (admin + storefront + theme)
+    zdev run cache-clear       Clear the Shopware/Symfony cache
+    zdev run refresh-index     Refresh DAL indexes
+    zdev run console <cmd>     Run any bin/console command
+    zdev run composer <cmd>    Run composer in the container
+    zdev run shopware-cli      Run shopware-cli in the container
+    zdev run worker            Inspect the queue and worker (stats, drain, logs, failed, retry, restart)
 
 variables:
   DB_PASSWORD: shopware
@@ -35,7 +36,7 @@ shared:
 
 services:
   app:
-    # scalecommerce PHP 8.4 + zpinit (supervise mode). On boot zpinit runs
+    # scalecommerce PHP 8.5 + zpinit (supervise mode). On boot zpinit runs
     # .zdev/zpinit/entrypoint.d/ (composer install, guarded DB install + demodata,
     # guarded asset build) then supervises TWO services: the dev server
     # (services/10_app.toml) and the Messenger worker (services/20_worker.toml,
@@ -62,7 +63,7 @@ services:
       port: ${PORT}
 
   db:
-    image: mariadb:11.4
+    image: mariadb:12.3
     volumes:
       - db_data:/var/lib/mysql
     environment:

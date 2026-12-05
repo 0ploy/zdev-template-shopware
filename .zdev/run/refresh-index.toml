@@ -1,0 +1,7 @@
+# Runs the indexers right away, not through the worker. To see the worker
+# consume something, queue the work instead: zdev run console dal:refresh:index --use-queue
+description = "Refresh the DAL indexes (synchronously)"
+service = "app"
+run = '''
+php bin/console dal:refresh:index
+'''

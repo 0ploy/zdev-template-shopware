@@ -1,4 +1,4 @@
-# The Shopware dev server, supervised by zpinit (mode 3 — the image has no CMD).
+# The Shopware dev server, supervised by zpinit (mode 3: the image has no CMD).
 #
 # Runs after entrypoint.d/ (install, DB, assets). `server:start` runs in the
 # foreground, so zpinit supervises it. A crash keeps zpinit PID 1 and the

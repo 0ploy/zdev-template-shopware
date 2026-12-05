@@ -1,0 +1,6 @@
+# zdev run composer require <package>  ->  composer require ..., in the app container
+description = "Composer in the app container (require, remove, update ...)"
+service = "app"
+run = '''
+composer "$@"
+'''

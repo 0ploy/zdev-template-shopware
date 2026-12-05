@@ -1,0 +1,6 @@
+# zdev run shopware-cli project ci  ->  shopware-cli project ci, in the app container
+description = "shopware-cli in the app container"
+service = "app"
+run = '''
+shopware-cli "$@"
+'''

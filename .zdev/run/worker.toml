@@ -1,0 +1,44 @@
+# The Symfony Messenger worker, supervised by zpinit (.zdev/zpinit/services/20_worker.toml).
+# `zdev run worker` lists these jobs. To see the worker consume something,
+# queue work: save a product in the Administration, or
+# zdev run console dal:refresh:index --use-queue
+description = "Inspect and manage the Messenger worker"
+service = "app"
+
+[jobs.stats]
+description = "Queue depth (async, low_priority, failed) and the worker's processes"
+run = '''
+php bin/console messenger:stats async low_priority failed
+printf '\nWorker processes:\n'
+ps -eo comm,args | awk '$1=="php" && /messenger:consume/' | grep . || echo "  (none: the worker is between restarts and comes back within a second)"
+'''
+
+[jobs.drain]
+description = "Drain the queue once, right now (after bulk imports)"
+run = '''
+php bin/console messenger:consume async low_priority --limit=10000 --time-limit=60 --memory-limit=512M --no-interaction
+'''
+
+[jobs.logs]
+description = "Follow the worker's log (/tmp/worker.log in the container)"
+run = '''
+tail -f /tmp/worker.log
+'''
+
+[jobs.failed]
+description = "Messages stuck in the failure transport"
+run = '''
+php bin/console messenger:failed:show --max=50
+'''
+
+[jobs.retry]
+description = "Retry every message in the failure transport"
+run = '''
+php bin/console messenger:failed:retry --force
+'''
+
+[jobs.restart]
+description = "Restart the supervised worker"
+run = '''
+zpctl restart worker
+'''

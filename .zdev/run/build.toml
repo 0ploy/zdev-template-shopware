@@ -1,0 +1,5 @@
+description = "Full asset rebuild: administration, storefront and theme"
+service = "app"
+run = '''
+shopware-cli project ci --with-dev-dependencies .
+'''

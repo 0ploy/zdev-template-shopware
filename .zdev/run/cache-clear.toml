@@ -1,0 +1,5 @@
+description = "Clear the Shopware (Symfony) cache"
+service = "app"
+run = '''
+php bin/console cache:clear
+'''
